@@ -217,6 +217,7 @@ func newApp() *cli.App {
 		&cli.StringFlag{Name: "relay6", Value: models.DEFAULT_RELAY6, Usage: "ipv6 address of the relay", EnvVars: []string{"CROC_RELAY6"}},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "specify an output folder to receive the file"},
 		&cli.StringFlag{Name: "pass", Value: models.DEFAULT_PASSPHRASE, Usage: "password for the relay", EnvVars: []string{"CROC_PASS"}},
+		&cli.StringFlag{Name: "web-url", Value: "https://getcroc.com", Usage: "web client origin for the receive link and QR code", EnvVars: []string{"CROC_WEB_URL"}},
 		&cli.StringFlag{Name: "socks5", Value: "", Usage: "SOCKS5 proxy address (relay DNS is resolved by the proxy)", EnvVars: []string{"SOCKS5_PROXY"}},
 		&cli.StringFlag{Name: "connect", Value: "", Usage: "add a http proxy", EnvVars: []string{"HTTP_PROXY"}},
 		&cli.StringFlag{Name: "throttleUpload", Value: "", Usage: "throttle the upload speed e.g. 500k"},
@@ -663,6 +664,7 @@ func send(c *cli.Context) (err error) {
 		Ask:               c.Bool("ask"),
 		NoMultiplexing:    c.Bool("no-multi"),
 		RelayPassword:     determinePass(c),
+		WebOrigin:         c.String("web-url"),
 		SendingText:       c.String("text") != "",
 		NoCompress:        c.Bool("no-compress"),
 		Overwrite:         c.Bool("overwrite"),
@@ -1222,6 +1224,7 @@ func relay(c *cli.Context) (err error) {
 
 	var roomPaired func()
 	var roomProtocol func(tcp.RoomProtocol)
+	var relayEvent func(string)
 	umamiURL := strings.TrimSpace(os.Getenv("UMAMI_URL"))
 	umamiWebsiteID := strings.TrimSpace(os.Getenv("UMAMI_WEBSITE_ID"))
 	umamiSrc := strings.TrimSpace(os.Getenv("UMAMI_SRC"))
@@ -1245,6 +1248,9 @@ func relay(c *cli.Context) (err error) {
 				if protocol == tcp.RoomProtocolSSH {
 					reporter.Track(eventName("ssh-rendezvous"))
 				}
+			}
+			relayEvent = func(event string) {
+				reporter.Track(eventName(event))
 			}
 		}
 	}
@@ -1271,6 +1277,7 @@ func relay(c *cli.Context) (err error) {
 				tcp.WithHandshakeTimeout(handshakeTimeout),
 				tcp.WithAdmissionLimits(sourceJoinLimit, roomJoinLimit, joinLimitWindow),
 				tcp.WithFastAdmission(capabilitySet),
+				tcp.WithRelayEventCallback(relayEvent),
 				tcp.WithCtx(c.Context),
 			)
 			if err != nil {
@@ -1291,6 +1298,7 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithHandshakeTimeout(handshakeTimeout),
 		tcp.WithAdmissionLimits(sourceJoinLimit, roomJoinLimit, joinLimitWindow),
 		tcp.WithFastAdmission(capabilitySet),
+		tcp.WithRelayEventCallback(relayEvent),
 		tcp.WithCtx(c.Context),
 		tcp.WithRoomPairedCallback(roomPaired),
 		tcp.WithRoomProtocolCallback(roomProtocol),
